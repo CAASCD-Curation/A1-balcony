@@ -206,8 +206,16 @@
       if(page===0)return;
       data.lines.forEach((l,i)=>{if(l.text)addFlowText(l,page,i,items);else if(page>4)addLine(l.a.x,l.a.y,l.b.x,l.b.y,'user-line',{stroke:l.stroke,width:l.width});});
     }
-    function changePage(delta){document.querySelector('#juxtapose-hint')?.remove();if(page===4&&delta>0){parent.postMessage({type:'close-juxtapose'},'*');return;}const dest=Math.max(1,Math.min(4,page+delta));if(dest===page)return;page=dest;setup();}
+    let lastPageChange=-Infinity,leavingPage=false;
+    function changePage(delta){const now=performance.now();if(leavingPage||now-lastPageChange<350)return;lastPageChange=now;document.querySelector('#juxtapose-hint')?.remove();if(page===4&&delta>0){leavingPage=true;parent.postMessage({type:'close-juxtapose'},'*');return;}const dest=Math.max(1,Math.min(4,page+delta));if(dest===page)return;page=dest;setup();}
     let safariPinch=false,safariBase=1,safariUsed=false;
+
+ let tap=null,tapBlocked=false;
+ stage.addEventListener('pointerdown',e=>{if(e.button!==0)return;if(tap){tapBlocked=true;return}tapBlocked=false;tap={id:e.pointerId,x:e.clientX,y:e.clientY,time:performance.now()}},{capture:true});
+ stage.addEventListener('pointermove',e=>{if(tap&&e.pointerId===tap.id&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>6)tapBlocked=true},{capture:true});
+ stage.addEventListener('pointerup',e=>{if(!tap||e.pointerId!==tap.id)return;const valid=!tapBlocked&&performance.now()-tap.time<500&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<=6;tap=null;if(valid&&!e.target.closest('button,a,input,select'))changePage(1)},{capture:true});
+ stage.addEventListener('pointercancel',()=>{tap=null;tapBlocked=true},{capture:true});
+ window.addEventListener('message',e=>{if(e.source===parent&&e.data?.type==='panel-active'&&e.data.active){leavingPage=false;lastPageChange=-Infinity;tap=null;tapBlocked=false}});
  stage.addEventListener('gesturestart',e=>{e.preventDefault();safariPinch=true;safariBase=e.scale||1;safariUsed=false},{passive:false});
  stage.addEventListener('gesturechange',e=>{e.preventDefault();if(!safariPinch||safariUsed)return;const delta=Math.log(e.scale/safariBase);if(Math.abs(delta)>.12){safariUsed=true;changePage(delta>0?1:-1)}},{passive:false});
  stage.addEventListener('gestureend',e=>{e.preventDefault();safariPinch=false},{passive:false});
